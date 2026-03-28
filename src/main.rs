@@ -1,15 +1,62 @@
-use std::env;
-use std::fs;
+use std::{fs, io};
+use std::fs::File;
+use std::io::Read;
+use std::path::PathBuf;
+use clap::{Args, Parser, Subcommand};
+use flate2::read::ZlibDecoder;
+
+#[derive(Debug, Parser)]
+#[command(name = "git")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    Init(InitArgs),
+    CatFile(CatFileArgs),
+}
+
+#[derive(Debug, Args)]
+struct InitArgs {
+    /// the folder to initialize in
+    folder: Option<String>,
+}
+
+#[derive(Debug, Args)]
+struct CatFileArgs {
+    #[arg(short, long)]
+    path: String
+}
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
-    if args[1] == "init" {
-        fs::create_dir(".git").unwrap();
-        fs::create_dir(".git/objects").unwrap();
-        fs::create_dir(".git/refs").unwrap();
-        fs::write(".git/HEAD", "ref: refs/heads/main\n").unwrap();
-        println!("Initialized git directory")
-    } else {
-        println!("unknown command: {}", args[1])
+    match Cli::parse().command {
+        Command::Init(args) => {
+            let directory = args.folder.unwrap_or(String::from(".git"));
+            fs::create_dir(&directory).unwrap();
+            fs::create_dir(format!("${directory}/objects")).unwrap();
+            fs::create_dir(format!("${directory}/refs")).unwrap();
+            fs::write(format!("${directory}/HEAD"), "ref: refs/heads/main\n").unwrap();
+            println!("Initialized git directory in ${directory}")
+        },
+        Command::CatFile(args) => {
+            let folder = &args.path[0..2];
+            let file = &args.path[3..];
+
+            let read_file_result = File::open(format!(".git/objects/{folder}/{file}"))
+                .and_then(|file| {
+                    let mut decoder = ZlibDecoder::new(file);
+                    let mut buffer = vec![];
+                    decoder
+                        .read_to_end(&mut buffer)
+                        .and_then(|_| String::from_utf8(buffer).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)))
+                });
+
+            match read_file_result {
+                Ok(file) => print!("{}", file),
+                Err(error) => println!("{}", error),
+            }
+        }
     }
 }
