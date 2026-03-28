@@ -1,5 +1,4 @@
 use std::{fs, io};
-use std::fmt::format;
 use std::fs::File;
 use std::io::Read;
 use clap::{Args, Parser, Subcommand};
@@ -38,7 +37,7 @@ fn main() {
             fs::create_dir(format!("{directory}/objects")).expect("failed to create directory objects");
             fs::create_dir(format!("{directory}/refs")).expect("failed to create directory refs");
             fs::write(format!("{directory}/HEAD"), "ref: refs/heads/main\n").unwrap();
-            println!("Initialized git directory in ${directory}")
+            println!("Initialized git directory in {directory}")
         },
         Command::CatFile(args) => {
             let folder = &args.path[0..2];
@@ -55,7 +54,7 @@ fn main() {
 
             match read_file_result {
                 Ok(file) => print!("{}", file),
-                Err(error) => println!("{}", error),
+                Err(error) => println!("reading file failed {}", error),
             }
         }
     }
