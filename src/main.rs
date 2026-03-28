@@ -40,8 +40,8 @@ fn main() {
             println!("Initialized git directory in {directory}")
         },
         Command::CatFile(args) => {
-            let folder = &args.path[0..2];
-            let file = &args.path[3..];
+            let folder = &args.path[0..1];
+            let file = &args.path[2..];
 
             let read_file_result = File::open(format!(".git/objects/{folder}/{file}"))
                 .and_then(|file| {
