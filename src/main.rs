@@ -42,8 +42,9 @@ fn main() {
         Command::CatFile(args) => {
             let folder = &args.path[0..1];
             let file = &args.path[2..];
-
-            let read_file_result = File::open(format!(".git/objects/{folder}/{file}"))
+            let full_path = format!(".git/objects/{folder}/{file}");
+            println!("reading file {}", full_path);
+            let read_file_result = File::open(full_path)
                 .and_then(|file| {
                     let mut decoder = ZlibDecoder::new(file);
                     let mut buffer = vec![];
