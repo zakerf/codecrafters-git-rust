@@ -1,7 +1,7 @@
 use std::{fs, io};
+use std::fmt::format;
 use std::fs::File;
 use std::io::Read;
-use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 use flate2::read::ZlibDecoder;
 
@@ -34,10 +34,10 @@ fn main() {
     match Cli::parse().command {
         Command::Init(args) => {
             let directory = args.folder.unwrap_or(String::from(".git"));
-            fs::create_dir(&directory).unwrap();
-            fs::create_dir(format!("${directory}/objects")).unwrap();
-            fs::create_dir(format!("${directory}/refs")).unwrap();
-            fs::write(format!("${directory}/HEAD"), "ref: refs/heads/main\n").unwrap();
+            fs::create_dir(&directory).expect("failed to create directory directory");
+            fs::create_dir(format!("{directory}/objects")).expect("failed to create directory objects");
+            fs::create_dir(format!("{directory}/refs")).expect("failed to create directory refs");
+            fs::write(format!("{directory}/HEAD"), "ref: refs/heads/main\n").unwrap();
             println!("Initialized git directory in ${directory}")
         },
         Command::CatFile(args) => {
