@@ -1,38 +1,18 @@
-use std::{fs, io};
+mod cli;
+
+use crate::cli::{Cli, Command};
+use clap::Parser;
+use flate2::read::ZlibDecoder;
 use std::fs::File;
 use std::io::Read;
-use clap::{Args, Parser, Subcommand};
-use flate2::read::ZlibDecoder;
+use std::{fs, io};
 
-#[derive(Debug, Parser)]
-#[command(name = "git")]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Debug, Subcommand)]
-enum Command {
-    Init(InitArgs),
-    CatFile(CatFileArgs),
-}
-
-#[derive(Debug, Args)]
-struct InitArgs {
-    /// the folder to initialize in
-    folder: Option<String>,
-}
-
-#[derive(Debug, Args)]
-struct CatFileArgs {
-    #[arg(short, long)]
-    path: String
-}
+const NULL_BYTE: char = '\0';
 
 fn main() {
     match Cli::parse().command {
-        Command::Init(args) => {
-            let directory = args.folder.unwrap_or(String::from(".git"));
+        Command::Init(_) => {
+            let directory = ".git";
             fs::create_dir(&directory).expect("failed to create directory directory");
             fs::create_dir(format!("{directory}/objects")).expect("failed to create directory objects");
             fs::create_dir(format!("{directory}/refs")).expect("failed to create directory refs");
@@ -49,6 +29,13 @@ fn main() {
                     decoder
                         .read_to_end(&mut buffer)
                         .and_then(|_| String::from_utf8(buffer).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)))
+                })
+                .and_then(|e| {
+                    let index_of_first_null_byte = e
+                        .find(NULL_BYTE)
+                        .ok_or(io::Error::new(io::ErrorKind::InvalidData, "no null byte found"))?;
+
+                    Ok(String::from(&e[index_of_first_null_byte + 1..]))
                 });
 
             match read_file_result {

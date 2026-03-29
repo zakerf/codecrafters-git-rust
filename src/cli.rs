@@ -1,0 +1,24 @@
+use clap::{Args, Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(name = "git")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    Init(InitArgs),
+    CatFile(CatFileArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct InitArgs {
+}
+
+#[derive(Debug, Args)]
+pub struct CatFileArgs {
+    #[arg(short, long)]
+    pub path: String,
+}
