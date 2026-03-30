@@ -61,15 +61,11 @@ fn main() {
                     Ok((buffer, hash.iter().map(|b| format!("{:02x}", b)).collect::<String>()))
                 })
                 .and_then(|(buffer, hash)| {
+                    // do the git stuff
                     let folder = &hash[0..=1];
                     let file = &hash[2..];
-                    let full_fill_path = format!(".git/objects/{folder}/{file}");
-                    fs::create_dir(format!(".git/objects/{folder}"))?;
-                    fs::write(&full_fill_path, &buffer)
-                        .map(|_| (full_fill_path, buffer, hash))
-                })
-                .and_then(|(file_path, buffer, hash)| {
-                    let file = File::open(file_path)?;
+                    fs::create_dir_all(format!(".git/objects/{folder}"))?;
+                    let file = File::create(format!(".git/objects/{folder}/{file}"))?;
 
                     let mut actual_file_content: Vec<u8> = format!("blob {}{}", buffer.len(), NULL_BYTE).into();
                     actual_file_content.extend(&buffer);
