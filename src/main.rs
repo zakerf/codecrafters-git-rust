@@ -3,12 +3,11 @@ mod cli;
 use crate::cli::{Cli, Command};
 use clap::Parser;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
+use sha1::{Digest, Sha1};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::{fs, io};
-use flate2::write::ZlibEncoder;
-use sha1::digest::DynDigest;
-use sha1::{Digest, Sha1};
 
 const NULL_BYTE: char = '\0';
 
@@ -46,7 +45,7 @@ fn main() {
                 Err(error) => println!("reading file failed {}", error),
             }
         },
-        Command::HashFile(args) => {
+        Command::HashObject(args) => {
             let write_result = File::open(args.file_to_write)
                 .and_then(|mut file| {
                     // read the file
@@ -60,7 +59,7 @@ fn main() {
                     Digest::update(&mut hasher, &buffer);
                     let hash = hasher.finalize();
                     let hash_string = String::from_utf8(hash.to_vec())
-                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, "invalid utf8"))?;
+                        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid utf8"))?;
                     Ok((buffer, hash_string))
                 })
                 .and_then(|(buffer, hash)| {
