@@ -76,6 +76,7 @@ fn main() {
 
                     let mut decoder = ZlibEncoder::new(file, flate2::Compression::default());
                     decoder.write_all(&actual_file_content)?;
+                    decoder.finish()?;
 
                     Ok(hash)
                 });
