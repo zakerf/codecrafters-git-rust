@@ -58,9 +58,7 @@ fn main() {
                     let mut hasher = Sha1::default();
                     Digest::update(&mut hasher, &buffer);
                     let hash = hasher.finalize();
-                    let hash_string = String::from_utf8(hash.to_vec())
-                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-                    Ok((buffer, hash_string))
+                    Ok((buffer, hash.iter().map(|b| format!("{:02x}", b)).collect::<String>()))
                 })
                 .and_then(|(buffer, hash)| {
                     let folder = &hash[0..=1];
