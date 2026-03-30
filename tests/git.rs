@@ -11,7 +11,7 @@ fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
         .assert()
         .success();
 
-    fs::write(temp_git_dir.path().join("orange.txt"), b"blueberry raspberry orange strawberry mango banana").expect("failed to write file");
+    fs::write(temp_git_dir.path().join("orange.txt"), b"apple mango raspberry blueberry grape strawberry").expect("failed to write file");
 
     Command::cargo_bin("codecrafters-git")?
         .current_dir(temp_git_dir.path())
@@ -20,7 +20,7 @@ fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
         .arg("orange.txt")
         .assert()
         .success()
-        .stdout("3728813d801ca6bc3b375668b697ab45df24552a\n");
+        .stdout("c96dfee98483f5290bf2325c9b81be4ee249ae7a\n");
 
     Ok(())
 }

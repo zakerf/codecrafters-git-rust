@@ -55,10 +55,12 @@ fn main() {
                 })
                 .and_then(|buffer| {
                     // hash the baby
+                    let mut actual_file_content: Vec<u8> = format!("blob {}{}", buffer.len(), NULL_BYTE).into();
+                    actual_file_content.extend(&buffer);
                     let mut hasher = Sha1::default();
-                    Digest::update(&mut hasher, &buffer);
+                    Digest::update(&mut hasher, &actual_file_content);
                     let hash = hasher.finalize();
-                    Ok((buffer, hash.iter().map(|b| format!("{:02x}", b)).collect::<String>()))
+                    Ok((actual_file_content, hash.iter().map(|b| format!("{:02x}", b)).collect::<String>()))
                 })
                 .and_then(|(buffer, hash)| {
                     // do the git stuff
@@ -67,11 +69,8 @@ fn main() {
                     fs::create_dir_all(format!(".git/objects/{folder}"))?;
                     let file = File::create(format!(".git/objects/{folder}/{file}"))?;
 
-                    let mut actual_file_content: Vec<u8> = format!("blob {}{}", buffer.len(), NULL_BYTE).into();
-                    actual_file_content.extend(&buffer);
-
                     let mut decoder = ZlibEncoder::new(file, flate2::Compression::default());
-                    decoder.write_all(&actual_file_content)?;
+                    decoder.write_all(&buffer)?;
                     decoder.finish()?;
 
                     Ok(hash)
