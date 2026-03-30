@@ -4,8 +4,11 @@ use crate::cli::{Cli, Command};
 use clap::Parser;
 use flate2::read::ZlibDecoder;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::{fs, io};
+use flate2::write::ZlibEncoder;
+use sha1::digest::DynDigest;
+use sha1::{Digest, Sha1};
 
 const NULL_BYTE: char = '\0';
 
@@ -41,6 +44,45 @@ fn main() {
             match read_file_result {
                 Ok(file) => print!("{}", file),
                 Err(error) => println!("reading file failed {}", error),
+            }
+        },
+        Command::HashFile(args) => {
+            let write_result = File::open(args.file_to_write)
+                .and_then(|mut file| {
+                    // read the file
+                    let mut buffer = vec![];
+                    file.read_to_end(&mut buffer)?;
+                    Ok(buffer)
+                })
+                .and_then(|buffer| {
+                    // hash the baby
+                    let mut hasher = Sha1::default();
+                    Digest::update(&mut hasher, &buffer);
+                    let hash = hasher.finalize();
+                    let hash_string = String::from_utf8(hash.to_vec())
+                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, "invalid utf8"))?;
+                    Ok((buffer, hash_string))
+                })
+                .and_then(|(buffer, hash)| {
+                    let folder = &hash[0..=1];
+                    let file = &hash[2..];
+                    fs::create_dir(format!(".git/objects/{folder}"))?;
+                    File::open(format!(".git/objects/{folder}/{file}"))
+                        .map(|file| (file, buffer, hash))
+                })
+                .and_then(|(file, buffer, hash)| {
+                    let mut actual_file_content: Vec<u8> = format!("blob {}{}", buffer.len(), NULL_BYTE).into();
+                    actual_file_content.extend(&buffer);
+
+                    let mut decoder = ZlibEncoder::new(file, flate2::Compression::default());
+                    decoder.write_all(&actual_file_content)?;
+
+                    Ok(hash)
+                });
+
+            match write_result {
+                Ok(hash) => println!("{}", hash),
+                Err(error) => println!("writing file failed {}", error),
             }
         }
     }

@@ -11,6 +11,7 @@ pub struct Cli {
 pub enum Command {
     Init(InitArgs),
     CatFile(CatFileArgs),
+    HashFile(HashFileArgs),
 }
 
 #[derive(Debug, Args)]
@@ -21,4 +22,10 @@ pub struct InitArgs {
 pub struct CatFileArgs {
     #[arg(short, long)]
     pub path: String,
+}
+
+#[derive(Debug, Args)]
+pub struct HashFileArgs {
+    #[arg(short='w', long="write")]
+    pub file_to_write: String,
 }
