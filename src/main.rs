@@ -59,7 +59,7 @@ fn main() {
                     Digest::update(&mut hasher, &buffer);
                     let hash = hasher.finalize();
                     let hash_string = String::from_utf8(hash.to_vec())
-                        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid utf8"))?;
+                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
                     Ok((buffer, hash_string))
                 })
                 .and_then(|(buffer, hash)| {
