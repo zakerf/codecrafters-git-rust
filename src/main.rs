@@ -3,10 +3,11 @@ mod cli;
 use crate::cli::{Cli, Command};
 use clap::Parser;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use sha1::{Digest, Sha1};
-use std::{fs, result};
-use std::fs::File;
-use std::io::Read;
+use std::fs;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const OBJECTS_FOLDER: &str = ".git/objects";
@@ -52,7 +53,7 @@ impl GitHash {
         }
 
         Ok(GitHash {
-            inner: sha1
+            inner: sha1.trim().to_string(),
         })
     }
 
@@ -100,7 +101,7 @@ impl GitObject {
             return Err(GitError::FileNotFound(object_path.into()).into())
         }
 
-        let content = File::open(object_path)
+        let mut file_content = File::open(object_path)
             .and_then(|file| {
                 let mut decoder = ZlibDecoder::new(file);
                 let mut buffer = vec![];
@@ -108,20 +109,14 @@ impl GitObject {
                 Ok(buffer)
             })?;
 
-        let header = content
-            .iter()
-            .take_while(|&c| *c != NULL_BYTE as u8)
-            .cloned()
-            .collect::<Vec<u8>>();
-
-        let null_byte_index = header
+        let null_byte_index = file_content
             .iter()
             .position(|&c| c == NULL_BYTE as u8)
             .ok_or(GitError::InvalidData("no null byte found"))?;
 
-        if header.len() + 1 != null_byte_index {
-            return Err(GitError::InvalidData("header does not end with null byte").into())
-        }
+        let content = file_content.split_off(null_byte_index + 1);
+        let mut header = file_content;
+        header.push(NULL_BYTE as u8);
 
         Ok(GitObject{
             hash,
@@ -159,6 +154,32 @@ impl GitObject {
         String::from_utf8(self.file_content().to_vec())
             .map_err(|e| e.into())
     }
+
+    fn objects_path(&self) -> PathBuf {
+        PathBuf::from(OBJECTS_FOLDER).join(self.hash.folder()).join(self.hash.file())
+    }
+
+    fn persist(&mut self) -> anyhow::Result<()> {
+        let path = self.objects_path();
+
+        fs::create_dir(path.parent().expect("object path should always have a parent"))?;
+
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(path)?;
+
+        let mut full_content = Vec::with_capacity(self.header.len() + self.content.len());
+
+        full_content.extend(&self.header);
+        full_content.extend(&self.content);
+
+        let mut decoder = ZlibEncoder::new(file, flate2::Compression::default());
+        decoder.write_all(&full_content)?;
+        decoder.finish()?;
+
+        Ok(())
+    }
 }
 
 fn main() {
@@ -179,10 +200,13 @@ fn main() {
             }
         },
         Command::HashObject(args) => {
-            let git_object = GitObject::from_file(args.file_to_write.into())
-                .map(|object| object.hash.to_string());
-            match git_object {
-                Ok(hash) => println!("{}", hash),
+            let git_object_result = GitObject::from_file(args.file_to_write.into())
+                .and_then(|mut object| {
+                    object.persist()?;
+                    Ok(object)
+                });
+            match git_object_result {
+                Ok(git_object) => println!("{}", git_object.hash.to_string()),
                 Err(error) => println!("writing file failed {}", error),
             }
         }
