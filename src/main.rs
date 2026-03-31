@@ -3,80 +3,185 @@ mod cli;
 use crate::cli::{Cli, Command};
 use clap::Parser;
 use flate2::read::ZlibDecoder;
-use flate2::write::ZlibEncoder;
 use sha1::{Digest, Sha1};
+use std::{fs, result};
 use std::fs::File;
-use std::io::{Read, Write};
-use std::{fs, io};
+use std::io::Read;
+use std::path::PathBuf;
 
+const OBJECTS_FOLDER: &str = ".git/objects";
 const NULL_BYTE: char = '\0';
+
+#[derive(thiserror::Error, Debug)]
+enum GitError {
+    #[error("not inside a git repository, .git folder not found")]
+    NotInsideRepository,
+    #[error("file not found at path {0}")]
+    FileNotFound(PathBuf),
+    #[error("invalid data because of {0}")]
+    InvalidData(&'static str),
+    #[error("string '{0}' is not a valid sha1")]
+    InvalidSha1(String),
+}
+
+struct GitRepository;
+
+impl GitRepository {
+    fn init() -> anyhow::Result<()> {
+        fs::create_dir(".git")?;
+        fs::create_dir(".git/objects")?;
+        fs::create_dir(".git/refs")?;
+        fs::write(".git/HEAD", "ref: refs/heads/main\n")?;
+
+        Ok(())
+    }
+}
+
+struct GitHash {
+    inner: String,
+}
+
+impl GitHash {
+    fn from_sha1(sha1: String) -> anyhow::Result<GitHash> {
+        if sha1.is_empty() || sha1.len() != 40 {
+            return Err(GitError::InvalidSha1(sha1).into())
+        }
+
+        if !sha1.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(GitError::InvalidSha1(sha1).into())
+        }
+
+        Ok(GitHash {
+            inner: sha1
+        })
+    }
+
+    fn from_file_content(bytes: &Vec<u8>) -> anyhow::Result<GitHash> {
+        let mut actual_file_content: Vec<u8> = format!("blob {}{}", bytes.len(), NULL_BYTE).into();
+        actual_file_content.extend(bytes);
+
+        let mut hasher = Sha1::default();
+        hasher.update(&actual_file_content);
+
+        Self::from_sha1(hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>())
+    }
+
+    fn folder(&self) -> &str {
+        &self.inner[0..=1]
+    }
+
+    fn file(&self) -> &str {
+        &self.inner[2..]
+    }
+
+    fn to_string(&self) -> String {
+        self.inner.clone()
+    }
+}
+
+struct GitObject {
+    hash: GitHash,
+    header: Vec<u8>,
+    content: Vec<u8>,
+}
+
+impl GitObject {
+    fn from_sha1(sha1: String) -> anyhow::Result<GitObject>  {
+        let objects_folder = PathBuf::from(OBJECTS_FOLDER);
+
+        if !objects_folder.try_exists()? {
+            return Err(GitError::NotInsideRepository.into())
+        }
+
+        let hash = GitHash::from_sha1(sha1)?;
+        let object_path = objects_folder.join(hash.folder()).join(hash.file());
+
+        if !object_path.try_exists()? {
+            return Err(GitError::FileNotFound(object_path.into()).into())
+        }
+
+        let content = File::open(object_path)
+            .and_then(|file| {
+                let mut decoder = ZlibDecoder::new(file);
+                let mut buffer = vec![];
+                decoder.read_to_end(&mut buffer)?;
+                Ok(buffer)
+            })?;
+
+        let header = content
+            .iter()
+            .take_while(|&c| *c != NULL_BYTE as u8)
+            .cloned()
+            .collect::<Vec<u8>>();
+
+        let null_byte_index = header
+            .iter()
+            .position(|&c| c == NULL_BYTE as u8)
+            .ok_or(GitError::InvalidData("no null byte found"))?;
+
+        if header.len() + 1 != null_byte_index {
+            return Err(GitError::InvalidData("header does not end with null byte").into())
+        }
+
+        Ok(GitObject{
+            hash,
+            header,
+            content,
+        })
+    }
+
+    fn from_file(path: PathBuf) -> anyhow::Result<GitObject> {
+        let objects_folder = PathBuf::from(OBJECTS_FOLDER);
+
+        if !objects_folder.try_exists()? {
+            return Err(GitError::NotInsideRepository.into())
+        }
+
+        if !path.try_exists()? {
+            return Err(GitError::FileNotFound(path).into())
+        }
+
+        let file = fs::read(path)?;
+        let hash = GitHash::from_file_content(&file)?;
+
+        Ok(GitObject {
+            hash,
+            header: format!("blob {}{}", file.len(), NULL_BYTE).into(),
+            content: file,
+        })
+    }
+
+    fn file_content(&self) -> &[u8] {
+        self.content.as_slice()
+    }
+
+    fn file_content_as_string(&self) -> anyhow::Result<String> {
+        String::from_utf8(self.file_content().to_vec())
+            .map_err(|e| e.into())
+    }
+}
 
 fn main() {
     match Cli::parse().command {
         Command::Init(_) => {
-            let directory = ".git";
-            fs::create_dir(&directory).expect("failed to create directory directory");
-            fs::create_dir(format!("{directory}/objects")).expect("failed to create directory objects");
-            fs::create_dir(format!("{directory}/refs")).expect("failed to create directory refs");
-            fs::write(format!("{directory}/HEAD"), "ref: refs/heads/main\n").unwrap();
-            println!("Initialized git directory in {directory}")
+            let result = GitRepository::init();
+            match result {
+                Ok(_) => println!("Initialized git directory in .git"),
+                Err(e) => println!("failed to initialize git directory in .git, error: {}", e),
+            }
         },
         Command::CatFile(args) => {
-            let folder = &args.path[0..=1];
-            let file = &args.path[2..];
-            let read_file_result = File::open(format!(".git/objects/{folder}/{file}"))
-                .and_then(|file| {
-                    let mut decoder = ZlibDecoder::new(file);
-                    let mut buffer = vec![];
-                    decoder
-                        .read_to_end(&mut buffer)
-                        .and_then(|_| String::from_utf8(buffer).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)))
-                })
-                .and_then(|e| {
-                    let index_of_first_null_byte = e
-                        .find(NULL_BYTE)
-                        .ok_or(io::Error::new(io::ErrorKind::InvalidData, "no null byte found"))?;
-
-                    Ok(String::from(&e[index_of_first_null_byte + 1..]))
-                });
-
-            match read_file_result {
+            let git_object = GitObject::from_sha1(args.path)
+                .and_then(|object| object.file_content_as_string());
+            match git_object {
                 Ok(file) => print!("{}", file),
                 Err(error) => println!("reading file failed {}", error),
             }
         },
         Command::HashObject(args) => {
-            let write_result = File::open(args.file_to_write)
-                .and_then(|mut file| {
-                    // read the file
-                    let mut buffer = vec![];
-                    file.read_to_end(&mut buffer)?;
-                    Ok(buffer)
-                })
-                .and_then(|buffer| {
-                    // hash the baby
-                    let mut actual_file_content: Vec<u8> = format!("blob {}{}", buffer.len(), NULL_BYTE).into();
-                    actual_file_content.extend(&buffer);
-                    let mut hasher = Sha1::default();
-                    Digest::update(&mut hasher, &actual_file_content);
-                    let hash = hasher.finalize();
-                    Ok((actual_file_content, hash.iter().map(|b| format!("{:02x}", b)).collect::<String>()))
-                })
-                .and_then(|(buffer, hash)| {
-                    // do the git stuff
-                    let folder = &hash[0..=1];
-                    let file = &hash[2..];
-                    fs::create_dir_all(format!(".git/objects/{folder}"))?;
-                    let file = File::create(format!(".git/objects/{folder}/{file}"))?;
-
-                    let mut decoder = ZlibEncoder::new(file, flate2::Compression::default());
-                    decoder.write_all(&buffer)?;
-                    decoder.finish()?;
-
-                    Ok(hash)
-                });
-
-            match write_result {
+            let git_object = GitObject::from_file(args.file_to_write.into())
+                .map(|object| object.hash.to_string());
+            match git_object {
                 Ok(hash) => println!("{}", hash),
                 Err(error) => println!("writing file failed {}", error),
             }
