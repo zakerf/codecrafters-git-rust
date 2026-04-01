@@ -11,6 +11,7 @@ pub struct Cli {
 pub enum Command {
     Init(InitArgs),
     CatFile(CatFileArgs),
+    #[command(name = "ls-tree")]
     CatTree(CatTreeArgs),
     HashObject(HashObjectArgs),
 }
