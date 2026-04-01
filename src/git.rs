@@ -1,7 +1,7 @@
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use sha1::{Digest, Sha1};
-use std::fs;
+use std::{fs, io};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -93,26 +93,8 @@ pub struct FileObject {
 
 impl FileObject {
     pub fn from_sha1(sha1: String) -> anyhow::Result<FileObject>  {
-        let objects_folder = PathBuf::from(OBJECTS_FOLDER);
-
-        if !objects_folder.try_exists()? {
-            return Err(GitError::NotInsideRepository.into())
-        }
-
-        let hash = Hash::from_sha1(sha1)?;
-        let object_path = objects_folder.join(hash.folder()).join(hash.file());
-
-        if !object_path.try_exists()? {
-            return Err(GitError::FileNotFound(object_path.into()).into())
-        }
-
-        let mut file_content = File::open(object_path)
-            .and_then(|file| {
-                let mut decoder = ZlibDecoder::new(file);
-                let mut buffer = vec![];
-                decoder.read_to_end(&mut buffer)?;
-                Ok(buffer)
-            })?;
+        let (hash, object_path) = validate_sha1(sha1)?;
+        let mut file_content = decode_git_object(object_path)?;
 
         let null_byte_index = file_content
             .iter()
@@ -196,26 +178,8 @@ pub struct TreeObject {
 
 impl TreeObject {
     pub fn from_sha1(sha1: String) -> anyhow::Result<TreeObject> {
-        let objects_folder = PathBuf::from(OBJECTS_FOLDER);
-
-        if !objects_folder.try_exists()? {
-            return Err(GitError::NotInsideRepository.into())
-        }
-
-        let hash = Hash::from_sha1(sha1)?;
-        let object_path = objects_folder.join(hash.folder()).join(hash.file());
-
-        if !object_path.try_exists()? {
-            return Err(GitError::FileNotFound(object_path.into()).into())
-        }
-
-        let mut file_content = File::open(object_path)
-            .and_then(|file| {
-                let mut decoder = ZlibDecoder::new(file);
-                let mut buffer = vec![];
-                decoder.read_to_end(&mut buffer)?;
-                Ok(buffer)
-            })?;
+        let (hash, object_path) = validate_sha1(sha1)?;
+        let mut file_content = decode_git_object(object_path)?;
 
         let null_byte_index = file_content
             .iter()
@@ -240,32 +204,18 @@ impl TreeObject {
             errors: vec![],
         };
 
-        for entry in entries {
-            match Self::process_entry(entry) {
-                Ok((file_name, ObjectKind::File(file))) => tree.add_file(file_name, file),
-                Ok((file_name, ObjectKind::Tree(sub_tree))) => tree.add_tree(file_name, sub_tree),
-                Err(err) => tree.add_error(entry.to_string(), err),
-            }
-        }
+        entries
+            .into_iter()
+            .for_each(|entry| tree.add_entry(entry));
 
         anyhow::Ok(tree)
     }
 
-    fn process_entry(entry: &str) -> anyhow::Result<(String, ObjectKind)> {
-        let (header, content) = entry.split_once(NULL_BYTE)
-            .ok_or(GitError::InvalidData("no null byte found"))?;
-
-        let (mode, name) = header.split_once(' ')
-            .ok_or(GitError::InvalidData("no space found in header"))?;
-
-        // 100644 regular file
-        // 100755 executable file
-        // 120000 symbolic link
-        // 40000 directories
-        match mode {
-            "100644" | "100755" | "120000" => FileObject::from_sha1(content.trim_end().to_string()).map(|file| (name.to_string(), ObjectKind::File(file))),
-            "40000" => TreeObject::from_sha1(content.trim_end().to_string()).map(|sub_tree| (name.to_string(), ObjectKind::Tree(sub_tree))),
-            _ => Err(GitError::InvalidData("invalid mode").into()),
+    fn add_entry(&mut self, entry: &str) -> () {
+        match process_tree_entry(entry) {
+            Ok((file_name, ObjectKind::File(file))) => self.add_file(file_name, file),
+            Ok((file_name, ObjectKind::Tree(sub_tree))) => self.add_tree(file_name, sub_tree),
+            Err(err) => self.add_error(entry.to_string(), err),
         }
     }
 
@@ -282,3 +232,47 @@ impl TreeObject {
     }
 }
 
+fn validate_sha1(sha1: String) -> anyhow::Result<(Hash, PathBuf)> {
+    let objects_folder = PathBuf::from(OBJECTS_FOLDER);
+
+    if !objects_folder.try_exists()? {
+        return Err(GitError::NotInsideRepository.into())
+    }
+
+    let hash = Hash::from_sha1(sha1)?;
+    let object_path = objects_folder.join(hash.folder()).join(hash.file());
+
+    if !object_path.try_exists()? {
+        return Err(GitError::FileNotFound(object_path.into()).into())
+    }
+
+    Ok((hash, object_path))
+}
+
+fn decode_git_object(object_path: PathBuf) -> io::Result<Vec<u8>> {
+    File::open(object_path)
+        .and_then(|file| {
+            let mut decoder = ZlibDecoder::new(file);
+            let mut buffer = vec![];
+            decoder.read_to_end(&mut buffer)?;
+            Ok(buffer)
+        })
+}
+
+fn process_tree_entry(entry: &str) -> anyhow::Result<(String, ObjectKind)> {
+    let (header, content) = entry.split_once(NULL_BYTE)
+        .ok_or(GitError::InvalidData("no null byte found"))?;
+
+    let (mode, name) = header.split_once(' ')
+        .ok_or(GitError::InvalidData("no space found in header"))?;
+
+    // 100644 regular file
+    // 100755 executable file
+    // 120000 symbolic link
+    // 40000 directories
+    match mode {
+        "100644" | "100755" | "120000" => FileObject::from_sha1(content.trim_end().to_string()).map(|file| (name.to_string(), ObjectKind::File(file))),
+        "40000" => TreeObject::from_sha1(content.trim_end().to_string()).map(|sub_tree| (name.to_string(), ObjectKind::Tree(sub_tree))),
+        _ => Err(GitError::InvalidData("unknown mode").into()),
+    }
+}
