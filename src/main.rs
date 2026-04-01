@@ -24,8 +24,10 @@ fn main() {
         },
         Command::CatTree(args) => {
             let git_tree = TreeObject::from_sha1(args.hash);
-
-            todo!()
+            match git_tree {
+                Ok(tree) => println!("{}", tree.display().join("\n")),
+                Err(error) => eprintln!("reading tree failed {}", error),
+            }
         }
         Command::HashObject(args) => {
             let git_object_result = FileObject::from_file(args.file_to_write.into())

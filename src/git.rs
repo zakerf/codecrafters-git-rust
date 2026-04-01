@@ -211,6 +211,13 @@ impl TreeObject {
         anyhow::Ok(tree)
     }
 
+    pub fn display(&self) -> Vec<String> {
+        self.trees.iter()
+            .map(|(name, _)| name.clone())
+            .chain(self.files.iter().map(|(name, _)| name.clone()))
+            .collect::<Vec<String>>()
+    }
+
     fn add_entry(&mut self, entry: &str) -> () {
         match process_tree_entry(entry) {
             Ok((file_name, ObjectKind::File(file))) => self.add_file(file_name, file),
