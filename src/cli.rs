@@ -11,6 +11,7 @@ pub struct Cli {
 pub enum Command {
     Init(InitArgs),
     CatFile(CatFileArgs),
+    CatTree(CatTreeArgs),
     HashObject(HashObjectArgs),
 }
 
@@ -22,6 +23,12 @@ pub struct InitArgs {
 pub struct CatFileArgs {
     #[arg(short, long)]
     pub path: String,
+}
+
+#[derive(Debug, Args)]
+pub struct CatTreeArgs {
+    #[arg(long="name-only")]
+    pub hash: String,
 }
 
 #[derive(Debug, Args)]

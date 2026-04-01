@@ -2,7 +2,7 @@ mod cli;
 mod git;
 
 use crate::cli::{Cli, Command};
-use crate::git::{FileObject, Repository};
+use crate::git::{FileObject, Repository, TreeObject};
 use clap::Parser;
 
 fn main() {
@@ -22,6 +22,11 @@ fn main() {
                 Err(error) => eprintln!("reading file failed {}", error),
             }
         },
+        Command::CatTree(args) => {
+            let git_tree = TreeObject::from_sha1(args.hash);
+
+            todo!()
+        }
         Command::HashObject(args) => {
             let git_object_result = FileObject::from_file(args.file_to_write.into())
                 .and_then(|mut object| {
@@ -32,6 +37,6 @@ fn main() {
                 Ok(git_object) => println!("{}", git_object.hash().to_string()),
                 Err(error) => eprintln!("writing file failed {}", error),
             }
-        }
+        },
     }
 }

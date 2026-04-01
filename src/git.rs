@@ -80,6 +80,11 @@ impl Hash {
     }
 }
 
+enum ObjectKind {
+    File(FileObject),
+    Tree(TreeObject),
+}
+
 pub struct FileObject {
     hash: Hash,
     header: Vec<u8>,
@@ -162,7 +167,6 @@ impl FileObject {
             .open(path)?;
 
         let mut full_content = Vec::with_capacity(self.header.len() + self.content.len());
-
         full_content.extend(&self.header);
         full_content.extend(&self.content);
 
@@ -179,6 +183,102 @@ impl FileObject {
 
     fn file_content(&self) -> &[u8] {
         self.content.as_slice()
+    }
+}
+
+pub struct TreeObject {
+    hash: Hash,
+    header: Vec<u8>,
+    files: Vec<(String, FileObject)>,
+    trees: Vec<(String, TreeObject)>,
+    errors: Vec<(String, anyhow::Error)>,
+}
+
+impl TreeObject {
+    pub fn from_sha1(sha1: String) -> anyhow::Result<TreeObject> {
+        let objects_folder = PathBuf::from(OBJECTS_FOLDER);
+
+        if !objects_folder.try_exists()? {
+            return Err(GitError::NotInsideRepository.into())
+        }
+
+        let hash = Hash::from_sha1(sha1)?;
+        let object_path = objects_folder.join(hash.folder()).join(hash.file());
+
+        if !object_path.try_exists()? {
+            return Err(GitError::FileNotFound(object_path.into()).into())
+        }
+
+        let mut file_content = File::open(object_path)
+            .and_then(|file| {
+                let mut decoder = ZlibDecoder::new(file);
+                let mut buffer = vec![];
+                decoder.read_to_end(&mut buffer)?;
+                Ok(buffer)
+            })?;
+
+        let null_byte_index = file_content
+            .iter()
+            .position(|&c| c == NULL_BYTE as u8)
+            .ok_or(GitError::InvalidData("no null byte found"))?;
+
+        let content_as_string = file_content.split_off(null_byte_index + 1)
+            .iter()
+            .map(|&c| c as char)
+            .collect::<String>();
+
+        let entries = content_as_string
+            .split_terminator('\n')
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<&str>>();
+
+        let mut tree = TreeObject {
+            hash,
+            header: format!("tree {}{}", content_as_string.len(), NULL_BYTE).into(),
+            files: vec![],
+            trees: vec![],
+            errors: vec![],
+        };
+
+        for entry in entries {
+            match Self::process_entry(entry) {
+                Ok((file_name, ObjectKind::File(file))) => tree.add_file(file_name, file),
+                Ok((file_name, ObjectKind::Tree(sub_tree))) => tree.add_tree(file_name, sub_tree),
+                Err(err) => tree.add_error(entry.to_string(), err),
+            }
+        }
+
+        anyhow::Ok(tree)
+    }
+
+    fn process_entry(entry: &str) -> anyhow::Result<(String, ObjectKind)> {
+        let (header, content) = entry.split_once(NULL_BYTE)
+            .ok_or(GitError::InvalidData("no null byte found"))?;
+
+        let (mode, name) = header.split_once(' ')
+            .ok_or(GitError::InvalidData("no space found in header"))?;
+
+        // 100644 regular file
+        // 100755 executable file
+        // 120000 symbolic link
+        // 40000 directories
+        match mode {
+            "100644" | "100755" | "120000" => FileObject::from_sha1(content.trim_end().to_string()).map(|file| (name.to_string(), ObjectKind::File(file))),
+            "40000" => TreeObject::from_sha1(content.trim_end().to_string()).map(|sub_tree| (name.to_string(), ObjectKind::Tree(sub_tree))),
+            _ => Err(GitError::InvalidData("invalid mode").into()),
+        }
+    }
+
+    fn add_file(&mut self, name: String, file: FileObject) {
+        self.files.push((name, file));
+    }
+
+    fn add_tree(&mut self, name: String, tree: TreeObject) {
+        self.trees.push((name, tree));
+    }
+
+    fn add_error(&mut self, name: String, error: anyhow::Error) {
+        self.errors.push((name, error));
     }
 }
 
