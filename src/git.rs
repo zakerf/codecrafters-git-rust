@@ -5,7 +5,6 @@ use std::{fs, io};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use anyhow::{Context, Error};
 
 const OBJECTS_FOLDER: &str = ".git/objects";
 const NULL_BYTE: char = '\0';
