@@ -8,6 +8,10 @@ use std::path::PathBuf;
 
 const OBJECTS_FOLDER: &str = ".git/objects";
 const NULL_BYTE: char = '\0';
+const REGULAR_FILE_MODE: &str = "100644";
+const EXECUTABLE_FILE_MODE: &str = "100755";
+const SYMBOLIC_LINK_MODE: &str = "120000";
+const DIRECTORY_MODE: &str = "40000";
 
 #[derive(thiserror::Error, Debug)]
 enum GitError {
@@ -217,13 +221,9 @@ impl TreeObject {
 
             content.drain(..hash_start + 20);
 
-            // 100644 regular file
-            // 100755 executable file
-            // 120000 symbolic link
-            // 40000 directories
             let parse_object_result = match mode.trim() {
-                "100644" | "100755" | "120000" => FileObject::from_sha1(hash).map(|file| (name.trim().to_string(), ObjectKind::File(file))),
-                "40000" => TreeObject::from_sha1(hash).map(|sub_tree| (name.trim().to_string(), ObjectKind::Tree(sub_tree))),
+                REGULAR_FILE_MODE | EXECUTABLE_FILE_MODE | SYMBOLIC_LINK_MODE => FileObject::from_sha1(hash).map(|file| (name.trim().to_string(), ObjectKind::File(file))),
+                DIRECTORY_MODE => TreeObject::from_sha1(hash).map(|sub_tree| (name.trim().to_string(), ObjectKind::Tree(sub_tree))),
                 _ => Err(GitError::InvalidData("unknown mode").into()),
             };
             match parse_object_result {
