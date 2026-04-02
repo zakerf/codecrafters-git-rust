@@ -22,14 +22,7 @@ fn main() {
                 Err(error) => eprintln!("reading file failed {}", error),
             }
         },
-        Command::CatTree(args) => {
-            let git_tree = TreeObject::from_sha1(args.hash);
-            match git_tree {
-                Ok(tree) => println!("{}", tree.summary().join("\n")),
-                Err(error) => eprintln!("reading tree failed {}", error),
-            }
-        }
-        Command::HashObject(args) => {
+        Command::HashFile(args) => {
             let git_object_result = FileObject::from_file(args.file_to_write.into())
                 .and_then(|mut object| {
                     object.persist()?;
@@ -38,6 +31,13 @@ fn main() {
             match git_object_result {
                 Ok(git_object) => println!("{}", git_object.hash().to_string()),
                 Err(error) => eprintln!("writing file failed {}", error),
+            }
+        },
+        Command::CatTree(args) => {
+            let git_tree = TreeObject::from_sha1(args.hash);
+            match git_tree {
+                Ok(tree) => println!("{}", tree.summary().join("\n")),
+                Err(error) => eprintln!("reading tree failed {}", error),
             }
         },
         Command::HashTree => {

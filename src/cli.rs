@@ -11,9 +11,10 @@ pub struct Cli {
 pub enum Command {
     Init(InitArgs),
     CatFile(CatFileArgs),
+    #[command(name = "hash-object")]
+    HashFile(HashFileArgs),
     #[command(name = "ls-tree")]
     CatTree(CatTreeArgs),
-    HashObject(HashObjectArgs),
     #[command(name = "write-tree")]
     HashTree
 }
@@ -35,7 +36,7 @@ pub struct CatTreeArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct HashObjectArgs {
+pub struct HashFileArgs {
     #[arg(short='w', long="write")]
     pub file_to_write: String,
 }
