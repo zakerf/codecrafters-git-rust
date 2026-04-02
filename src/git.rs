@@ -5,6 +5,7 @@ use std::{fs, io};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use anyhow::{Context, Error};
 
 const OBJECTS_FOLDER: &str = ".git/objects";
 const NULL_BYTE: char = '\0';
@@ -168,12 +169,12 @@ impl FileObject {
     }
 }
 
+#[allow(dead_code)]
 pub struct TreeObject {
     hash: Hash,
     header: Vec<u8>,
     files: Vec<(String, FileObject)>,
     trees: Vec<(String, TreeObject)>,
-    errors: Vec<(String, anyhow::Error)>,
 }
 
 impl TreeObject {
@@ -184,29 +185,54 @@ impl TreeObject {
         let null_byte_index = file_content
             .iter()
             .position(|&c| c == NULL_BYTE as u8)
-            .ok_or(GitError::InvalidData("no null byte found"))?;
+            .ok_or(GitError::InvalidData("no null byte found in header"))?;
 
-        let content_as_string = file_content.split_off(null_byte_index + 1)
-            .iter()
-            .map(|&c| c as char)
-            .collect::<String>();
-
-        let entries = content_as_string
-            .split_terminator('\n')
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<&str>>();
+        let mut content = file_content.split_off(null_byte_index + 1);
+        let mut header = file_content;
+        header.push(NULL_BYTE as u8);
 
         let mut tree = TreeObject {
             hash,
-            header: format!("tree {}{}", content_as_string.len(), NULL_BYTE).into(),
+            header,
             files: vec![],
             trees: vec![],
-            errors: vec![],
         };
 
-        entries
-            .into_iter()
-            .for_each(|entry| tree.add_entry(entry));
+        while !content.is_empty() && content.len() >= 20 {
+            let null_byte_index = content
+                .iter()
+                .position(|&c| c == NULL_BYTE as u8)
+                .ok_or(GitError::InvalidData("invalid tree entry"))?;
+
+            let header = &content[..null_byte_index];
+            let space_index = header
+                .iter()
+                .position(|&c| c == b' ')
+                .ok_or(GitError::InvalidData("no space in header"))?;
+
+            let mode = String::from_utf8(header[..space_index].to_vec())?;
+            let name = String::from_utf8(header[space_index + 1..].to_vec())?;
+
+            let hash_start = null_byte_index + 1;
+            let hash = content[hash_start..hash_start + 20].to_vec().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+
+            content.drain(..hash_start + 20);
+
+            // 100644 regular file
+            // 100755 executable file
+            // 120000 symbolic link
+            // 40000 directories
+            let parse_object_result = match mode.trim() {
+                "100644" | "100755" | "120000" => FileObject::from_sha1(hash).map(|file| (name.trim().to_string(), ObjectKind::File(file))),
+                "40000" => TreeObject::from_sha1(hash).map(|sub_tree| (name.trim().to_string(), ObjectKind::Tree(sub_tree))),
+                _ => Err(GitError::InvalidData("unknown mode").into()),
+            };
+            match parse_object_result {
+                Ok((file_name, ObjectKind::File(file))) => tree.add_file(file_name, file),
+                Ok((file_name, ObjectKind::Tree(sub_tree))) => tree.add_tree(file_name, sub_tree),
+                Err(err) => return Err(err),
+            }
+        }
 
         anyhow::Ok(tree)
     }
@@ -218,24 +244,12 @@ impl TreeObject {
             .collect::<Vec<String>>()
     }
 
-    fn add_entry(&mut self, entry: &str) -> () {
-        match process_tree_entry(entry) {
-            Ok((file_name, ObjectKind::File(file))) => self.add_file(file_name, file),
-            Ok((file_name, ObjectKind::Tree(sub_tree))) => self.add_tree(file_name, sub_tree),
-            Err(err) => self.add_error(entry.to_string(), err),
-        }
-    }
-
     fn add_file(&mut self, name: String, file: FileObject) {
         self.files.push((name, file));
     }
 
     fn add_tree(&mut self, name: String, tree: TreeObject) {
         self.trees.push((name, tree));
-    }
-
-    fn add_error(&mut self, name: String, error: anyhow::Error) {
-        self.errors.push((name, error));
     }
 }
 
@@ -264,22 +278,4 @@ fn decode_git_object(object_path: PathBuf) -> io::Result<Vec<u8>> {
             decoder.read_to_end(&mut buffer)?;
             Ok(buffer)
         })
-}
-
-fn process_tree_entry(entry: &str) -> anyhow::Result<(String, ObjectKind)> {
-    let (header, content) = entry.split_once(NULL_BYTE)
-        .ok_or(GitError::InvalidData("no null byte found"))?;
-
-    let (mode, name) = header.split_once(' ')
-        .ok_or(GitError::InvalidData("no space found in header"))?;
-
-    // 100644 regular file
-    // 100755 executable file
-    // 120000 symbolic link
-    // 40000 directories
-    match mode {
-        "100644" | "100755" | "120000" => FileObject::from_sha1(content.trim_end().to_string()).map(|file| (name.to_string(), ObjectKind::File(file))),
-        "40000" => TreeObject::from_sha1(content.trim_end().to_string()).map(|sub_tree| (name.to_string(), ObjectKind::Tree(sub_tree))),
-        _ => Err(GitError::InvalidData("unknown mode").into()),
-    }
 }
