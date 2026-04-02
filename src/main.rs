@@ -40,5 +40,13 @@ fn main() {
                 Err(error) => eprintln!("writing file failed {}", error),
             }
         },
+        Command::HashTree => {
+            let result = Repository::get_current()
+                .and_then(|repo| repo.write_current_tree());
+            match result {
+                Ok(hash) => println!("{}", hash.to_string()),
+                Err(error) => eprintln!("failed to write current tree, error: {}", error),
+            }
+        }
     }
 }

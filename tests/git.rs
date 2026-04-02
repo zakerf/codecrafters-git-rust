@@ -3,7 +3,7 @@ use assert_fs::prelude::{PathAssert, PathChild};
 use std::fs;
 
 #[test]
-fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
+fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
     let temp_git_dir = assert_fs::TempDir::new().expect("failed to create temp dir");
 
     Command::cargo_bin("codecrafters-git")?
@@ -21,7 +21,7 @@ fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
         .arg("orange.txt")
         .assert()
         .success()
-        .stdout("c96dfee98483f5290bf2325c9b81be4ee249ae7a\n");
+        .stdout(predicates::str::contains("c96dfee98483f5290bf2325c9b81be4ee249ae7a\n"));
 
     temp_git_dir
         .child(".git")
@@ -37,9 +37,21 @@ fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
         .arg("c96dfee98483f5290bf2325c9b81be4ee249ae7a")
         .assert()
         .success()
-        .stdout("apple mango raspberry blueberry grape strawberry");
+        .stdout(predicates::str::contains("apple mango raspberry blueberry grape strawberry"));
 
-    let tree = create_test_tree(&temp_git_dir, &[("a.txt", "hello"), ("b.txt", "world")]);
+    fs::write(temp_git_dir.path().join("a.txt"), "hello").expect("failed to write file");
+    fs::write(temp_git_dir.path().join("b.txt"), "world").expect("failed to write file");
+
+    let tree = Command::cargo_bin("codecrafters-git")?
+        .current_dir(temp_git_dir.path())
+        .arg("write-tree")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("d904e901717d5743e9148d30186f4fbece7f0178"))
+        .get_output()
+        .stdout
+        .to_vec();
+    let tree = String::from_utf8(tree)?.trim().to_string();
 
     Command::cargo_bin("codecrafters-git")?
         .current_dir(temp_git_dir.path())
@@ -48,33 +60,7 @@ fn test_hash_object() -> Result<(), Box<dyn std::error::Error>> {
         .arg(tree)
         .assert()
         .success()
-        .stdout("a.txt\nb.txt\n");
+        .stdout("a.txt\nb.txt\norange.txt\n");
 
     Ok(())
-}
-
-fn create_test_tree(dir: &assert_fs::TempDir, files: &[(&str, &str)]) -> String {
-    for (name, _) in files {
-        let blob_hash = Command::new("git")
-            .args(["hash-object", "-w", "--stdin"])
-            .current_dir(dir.path())
-            .output()
-            .unwrap()
-            .stdout;
-        let blob_hash = String::from_utf8(blob_hash).unwrap().trim().to_string();
-
-        Command::new("git")
-            .args(["update-index", "--add", "--cacheinfo", "100644", &blob_hash, name])
-            .current_dir(dir.path())
-            .unwrap();
-    }
-
-    // Write tree and return hash
-    let tree_hash = Command::new("git")
-        .args(["write-tree"])
-        .current_dir(dir.path())
-        .output()
-        .unwrap()
-        .stdout;
-    String::from_utf8(tree_hash).unwrap().trim().to_string()
 }

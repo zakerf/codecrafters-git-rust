@@ -14,6 +14,8 @@ pub enum Command {
     #[command(name = "ls-tree")]
     CatTree(CatTreeArgs),
     HashObject(HashObjectArgs),
+    #[command(name = "write-tree")]
+    HashTree
 }
 
 #[derive(Debug, Args)]
