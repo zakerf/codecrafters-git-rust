@@ -25,7 +25,7 @@ fn main() {
         Command::CatTree(args) => {
             let git_tree = TreeObject::from_sha1(args.hash);
             match git_tree {
-                Ok(tree) => println!("{}", tree.display().join("\n")),
+                Ok(tree) => println!("{}", tree.summary().join("\n")),
                 Err(error) => eprintln!("reading tree failed {}", error),
             }
         }

@@ -237,11 +237,14 @@ impl TreeObject {
         anyhow::Ok(tree)
     }
 
-    pub fn display(&self) -> Vec<String> {
-        self.trees.iter()
+    pub fn summary(&self) -> Vec<String> {
+        let mut summary = self.trees
+            .iter()
             .map(|(name, _)| name.clone())
             .chain(self.files.iter().map(|(name, _)| name.clone()))
-            .collect::<Vec<String>>()
+            .collect::<Vec<String>>();
+        summary.sort();
+        summary
     }
 
     fn add_file(&mut self, name: String, file: FileObject) {
