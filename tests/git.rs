@@ -71,7 +71,6 @@ fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
         .arg("initial commit")
         .assert()
         .success()
-        .stdout("722eab844136af74df69a92248f51d228cc395b6")
         .get_output()
         .stdout
         .to_vec();
