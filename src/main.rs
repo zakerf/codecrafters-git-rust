@@ -1,8 +1,11 @@
 mod cli;
-mod git;
+pub mod git;
 
+use std::path::PathBuf;
 use crate::cli::{Cli, Command};
-use crate::git::{FileObject, Repository, TreeObject};
+use crate::git::object::FileObject;
+use crate::git::repository::Repository;
+use crate::git::tree::TreeObject;
 use clap::Parser;
 
 fn main() {
@@ -15,7 +18,7 @@ fn main() {
             }
         },
         Command::CatFile(args) => {
-            let git_object = FileObject::from_sha1(args.path)
+            let git_object = FileObject::try_from(args.path)
                 .and_then(|object| object.file_content_as_string());
             match git_object {
                 Ok(file) => print!("{}", file),
@@ -23,7 +26,7 @@ fn main() {
             }
         },
         Command::HashFile(args) => {
-            let git_object_result = FileObject::from_file(args.file_to_write.into())
+            let git_object_result = FileObject::try_from(PathBuf::from(args.file_to_write))
                 .and_then(|mut object| {
                     object.persist()?;
                     Ok(object)
@@ -34,7 +37,7 @@ fn main() {
             }
         },
         Command::CatTree(args) => {
-            let git_tree = TreeObject::from_sha1(args.hash);
+            let git_tree = TreeObject::try_from(args.hash);
             match git_tree {
                 Ok(tree) => println!("{}", tree.summary().join("\n")),
                 Err(error) => eprintln!("reading tree failed {}", error),
