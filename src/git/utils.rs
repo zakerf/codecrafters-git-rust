@@ -3,7 +3,7 @@ use crate::git::object::FileObject;
 use crate::git::tree::TreeObject;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
-use std::fs::{DirBuilder, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::{fs, io};

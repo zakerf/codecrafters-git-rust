@@ -43,13 +43,14 @@ impl Commit {
         content.push('\n');
 
         let header = format!("commit {}{}", content.len(), NULL_BYTE).into_bytes();
+        let content = content.as_bytes();
 
         let mut full_content = header.clone();
-        full_content.extend(content.clone().as_bytes());
+        full_content.extend(content);
 
         let hash = Hash::try_from(full_content.as_slice())?;
 
-        write_git_object(hash.objects_path(), &header, &full_content)?;
+        write_git_object(hash.objects_path(), &header, &content.to_vec())?;
 
         let commit = Commit {
             hash,

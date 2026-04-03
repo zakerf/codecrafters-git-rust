@@ -75,15 +75,15 @@ fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
         .get_output()
         .stdout
         .to_vec();
-    // let commit = String::from_utf8(commit)?.trim().to_string();
-    //
-    // std::process::Command::new("git")
-    //     .current_dir(temp_git_dir.path())
-    //     .arg("cat-file")
-    //     .arg("commit")
-    //     .arg(&commit)
-    //     .assert()
-    //     .success();
+    let commit = String::from_utf8(commit)?.trim().to_string();
+
+    std::process::Command::new("git")
+        .current_dir(temp_git_dir.path())
+        .arg("cat-file")
+        .arg("commit")
+        .arg(&commit)
+        .assert()
+        .success();
 
     Ok(())
 }
