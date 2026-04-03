@@ -1,3 +1,4 @@
+use assert_cmd::prelude::*;
 use assert_cmd::Command;
 use assert_fs::prelude::{PathAssert, PathChild};
 use std::fs;
@@ -62,7 +63,7 @@ fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
         .success()
         .stdout("a.txt\nb.txt\norange.txt\n");
 
-    Command::cargo_bin("codecrafters-git")?
+    let commit = Command::cargo_bin("codecrafters-git")?
         .current_dir(temp_git_dir.path())
         .arg("commit-tree")
         .arg(tree)
@@ -70,7 +71,19 @@ fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
         .arg("initial commit")
         .assert()
         .success()
-        .stdout("fb82d06a2c19ab778554586f9644a97924885747");
+        .stdout("722eab844136af74df69a92248f51d228cc395b6")
+        .get_output()
+        .stdout
+        .to_vec();
+    // let commit = String::from_utf8(commit)?.trim().to_string();
+    //
+    // std::process::Command::new("git")
+    //     .current_dir(temp_git_dir.path())
+    //     .arg("cat-file")
+    //     .arg("commit")
+    //     .arg(&commit)
+    //     .assert()
+    //     .success();
 
     Ok(())
 }

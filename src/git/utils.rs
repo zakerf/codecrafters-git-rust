@@ -3,7 +3,7 @@ use crate::git::object::FileObject;
 use crate::git::tree::TreeObject;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
-use std::fs::{File, OpenOptions};
+use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::{fs, io};
@@ -65,7 +65,9 @@ pub(crate) fn write_git_object(path: PathBuf, header: &Vec<u8>, content: &Vec<u8
         return Ok(())
     }
 
-    fs::create_dir(path.parent().expect("object path should always have a parent"))?;
+    if let Some(parent) = path.parent() && !parent.exists() {
+        fs::create_dir(path.parent().expect("object path should always have a parent"))?;
+    }
 
     let file = OpenOptions::new()
         .create(true)

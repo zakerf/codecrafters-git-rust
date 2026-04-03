@@ -38,7 +38,7 @@ impl Commit {
         if let Some(parent) = request.parent_hash.clone() {
             content.push_str(&format!("parent {}\n", parent.to_string()));
         }
-        content.push_str(&format!("author {} <{}> {}, {}\n\n", "John Doe".to_string(), "john@example.com".to_string(), "1598224000".to_string(), "+0000".to_string()));
+        content.push_str(&format!("author {} <{}> {}, {}\n\n", "John Doe".to_string(), "john@example.com".to_string(), "1234567890".to_string(), "+0000".to_string()));
         content.push_str(request.message.as_str());
         content.push('\n');
 
