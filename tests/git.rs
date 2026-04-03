@@ -57,10 +57,20 @@ fn do_the_thing() -> Result<(), Box<dyn std::error::Error>> {
         .current_dir(temp_git_dir.path())
         .arg("ls-tree")
         .arg("--name-only")
-        .arg(tree)
+        .arg(tree.clone())
         .assert()
         .success()
         .stdout("a.txt\nb.txt\norange.txt\n");
+
+    Command::cargo_bin("codecrafters-git")?
+        .current_dir(temp_git_dir.path())
+        .arg("commit-tree")
+        .arg(tree)
+        .arg("-m")
+        .arg("initial commit")
+        .assert()
+        .success()
+        .stdout("fb82d06a2c19ab778554586f9644a97924885747");
 
     Ok(())
 }

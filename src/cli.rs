@@ -1,4 +1,6 @@
 use clap::{Args, Parser, Subcommand};
+use crate::git::hash::Hash;
+use crate::git::utils::validate_sha1;
 
 #[derive(Debug, Parser)]
 #[command(name = "git")]
@@ -16,7 +18,8 @@ pub enum Command {
     #[command(name = "ls-tree")]
     CatTree(CatTreeArgs),
     #[command(name = "write-tree")]
-    HashTree
+    HashTree,
+    CommitTree(CommitTreeArgs)
 }
 
 #[derive(Debug, Args)]
@@ -39,4 +42,20 @@ pub struct CatTreeArgs {
 pub struct HashFileArgs {
     #[arg(short='w', long="write")]
     pub file_to_write: String,
+}
+
+#[derive(Debug, Args)]
+pub struct CommitTreeArgs {
+    #[arg(value_parser=hash_from_arg)]
+    pub tree: Hash,
+    #[arg(short='m', long="message")]
+    pub message: String,
+    #[arg(short='p', long="parent", value_parser=hash_from_arg)]
+    pub parent: Option<Hash>,
+}
+
+fn hash_from_arg(arg: &str) -> Result<Hash, String> {
+    validate_sha1(arg.to_string())
+        .map(|(h, _)| h)
+        .map_err(|e| format!("failed to parse hash: {e}"))
 }

@@ -1,7 +1,9 @@
 use crate::git::hash::Hash;
 use crate::git::tree::TreeObject;
-use crate::git::utils::GitError;
+use crate::git::utils::{GitError};
 use std::fs;
+use chrono::{Local};
+use crate::git::commit::{AuthorInformation, Commit, CreateCommit};
 
 pub struct Repository;
 
@@ -27,5 +29,23 @@ impl Repository {
         let mut current_tree = TreeObject::try_from(current_dir)?;
         current_tree.persist()?;
         Ok(current_tree.hash().clone())
+    }
+
+    pub fn commit_tree(&self, tree: Hash, message: String, parent: Option<Hash>) -> anyhow::Result<Hash> {
+        let timestamp = Local::now()
+            .fixed_offset();
+        let author = AuthorInformation {
+            name: "John Doe".to_string(),
+            email: "john@example.com".to_string(),
+            timestamp,
+        };
+        Commit::persist(CreateCommit {
+            tree_hash: tree,
+            parent_hash: parent,
+            committer: author.clone(),
+            author,
+            message,
+        })
+            .map(|c| c.hash().clone())
     }
 }

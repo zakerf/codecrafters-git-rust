@@ -16,4 +16,5 @@ predicates = "3.1.4"
 sha1 = "0.11.0"
 tempfile = "3.27.0"
 thiserror = "1.0.38"
-hex = "0.4.3"                             # error handling
+hex = "0.4.3"
+chrono = "0.4.44"                             # error handling

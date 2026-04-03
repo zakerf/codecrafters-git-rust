@@ -32,7 +32,7 @@ pub(crate) enum ObjectKind {
     Tree(TreeObject),
 }
 
-pub(crate) fn validate_sha1(sha1: String) -> anyhow::Result<(Hash, PathBuf)> {
+pub fn validate_sha1(sha1: String) -> anyhow::Result<(Hash, PathBuf)> {
     let objects_folder = PathBuf::from(OBJECTS_FOLDER);
 
     if !objects_folder.try_exists()? {
